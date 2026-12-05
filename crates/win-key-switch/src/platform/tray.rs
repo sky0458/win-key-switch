@@ -95,6 +95,10 @@ impl App {
 
     unsafe fn refresh(&mut self) {
         let s = &self.worker.shared;
+        if s.stopped.load(Relaxed) && !s.quit_ready.load(Relaxed) {
+            PostQuitMessage(1);
+            return;
+        }
         if s.quit_ready.load(Relaxed) {
             PostQuitMessage(0);
             return;
@@ -132,7 +136,7 @@ impl App {
         };
         if IsWindowVisible(self.hwnd) != 0 {
             let text = format!(
-                "Win Key Switch 0.1.0 · 远程输入验证版\r\n\r\n状态：{}\r\nHook 已请求安装：{}  |  检测：{}\r\n\r\n最近修饰键：{}\r\n捕获事件：{}  修饰键：{}\r\n成功注入边沿：{}  失败：{}\r\n持有目标掩码：0x{:02X}（Win/Alt 左右四位）\r\n\r\n快捷键：Shift+F12 {}；Shift+F11 {}\r\n会话通知：{}\r\n{}\r\n\r\n不记录普通键码、文字或密码。关闭窗口停止检测。\r\n右键托盘可切换模式及紧急恢复。",
+                "Win Key Switch 0.1.0 · 远程输入验证版\r\n\r\n状态：{}\r\nHook 已请求安装：{}  |  检测：{}\r\n\r\n最近修饰键：{}\r\n捕获事件：{}  修饰键：{}\r\n成功注入边沿：{}  失败：{}\r\n持有目标掩码：0x{:02X}（Win/Alt 左右四位）\r\n\r\n快捷键：Ctrl+Shift+F9 {}；Ctrl+Shift+F8 {}\r\n会话通知：{}\r\n{}\r\n\r\n不记录普通键码、文字或密码。关闭窗口停止检测。\r\n右键托盘可切换模式及紧急恢复。",
                 mode_text(s.mode.load(Relaxed)),
                 s.installed.load(Relaxed),
                 s.inspecting.load(Relaxed),
@@ -165,13 +169,13 @@ impl App {
             menu,
             MF_STRING,
             ID_TOGGLE as usize,
-            wide("切换默认 / Windows 布局    Shift+F12").as_ptr(),
+            wide("切换默认 / Windows 布局    Ctrl+Shift+F9").as_ptr(),
         );
         AppendMenuW(
             menu,
             MF_STRING,
             ID_STOP as usize,
-            wide("紧急恢复默认    Shift+F11").as_ptr(),
+            wide("紧急恢复默认    Ctrl+Shift+F8").as_ptr(),
         );
         AppendMenuW(
             menu,
@@ -208,14 +212,12 @@ impl App {
 }
 
 unsafe fn inspect() {
-    let (hwnd, should_start) = APP.with(|cell| {
+    let hwnd = APP.with(|cell| {
         let app = cell.borrow();
         let app = app.as_ref().unwrap();
-        (app.hwnd, !app.worker.shared.inspecting.load(Relaxed))
+        app.command(hook::INSPECT_ON);
+        app.hwnd
     });
-    if should_start {
-        APP.with(|cell| cell.borrow().as_ref().unwrap().command(hook::INSPECT));
-    }
     ShowWindow(hwnd, SW_SHOW);
     SetForegroundWindow(hwnd);
 }
@@ -296,10 +298,11 @@ unsafe extern "system" fn window_proc(
             0
         }
         // WM_WTSSESSION_CHANGE: remote disconnect(4), console disconnect(2),
-        // lock(7), logoff(6). WM_POWERBROADCAST: PBT_APMSUSPEND(4).
+        // lock(7), logoff(6), connect(1/3) and unlock(8) retry cleanup.
+        // PBT_APMSUSPEND(4), PBT_APMRESUMEAUTOMATIC(18).
         0x02B1 | WM_POWERBROADCAST => {
-            if (message == 0x02B1 && matches!(wp, 2 | 4 | 6 | 7))
-                || (message == WM_POWERBROADCAST && wp == 4)
+            if (message == 0x02B1 && matches!(wp, 1 | 2 | 3 | 4 | 6 | 7 | 8))
+                || (message == WM_POWERBROADCAST && matches!(wp, 4 | 18))
             {
                 APP.with(|cell| {
                     if let Ok(app) = cell.try_borrow() {
@@ -315,9 +318,7 @@ unsafe extern "system" fn window_proc(
             APP.with(|cell| {
                 if let Ok(app) = cell.try_borrow() {
                     if let Some(app) = app.as_ref() {
-                        if app.worker.shared.inspecting.load(Relaxed) {
-                            app.command(hook::INSPECT);
-                        }
+                        app.command(hook::INSPECT_OFF);
                     }
                 }
             });
@@ -399,8 +400,8 @@ pub fn run() {
             CloseHandle(mutex);
             return;
         }
-        let hot_toggle = RegisterHotKey(hwnd, HOT_TOGGLE, MOD_SHIFT | MOD_NOREPEAT, 0x7B) != 0;
-        let hot_stop = RegisterHotKey(hwnd, HOT_STOP, MOD_SHIFT | MOD_NOREPEAT, 0x7A) != 0;
+        let hot_toggle = RegisterHotKey(hwnd, HOT_TOGGLE, MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, 0x78) != 0;
+        let hot_stop = RegisterHotKey(hwnd, HOT_STOP, MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, 0x77) != 0;
         let session_notifications = WTSRegisterSessionNotification(hwnd, 0) != 0;
         let taskbar_created = RegisterWindowMessageW(wide("TaskbarCreated").as_ptr());
         let mut app = App {

@@ -13,7 +13,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 pub const TOGGLE: u32 = WM_APP + 10;
 pub const EMERGENCY: u32 = WM_APP + 11;
-pub const INSPECT: u32 = WM_APP + 12;
+pub const INSPECT_ON: u32 = WM_APP + 12;
+pub const INSPECT_OFF: u32 = WM_APP + 18;
 pub const RIGHT: u32 = WM_APP + 13;
 pub const SESSION_RESET: u32 = WM_APP + 14;
 pub const QUIT: u32 = WM_APP + 15;
@@ -153,16 +154,17 @@ impl Runtime {
                 self.engine.emergency(|key, edge| inject(key, edge, tag));
                 self.shared.notice.store(3, Relaxed);
             }
-            INSPECT => {
-                if self.inspecting {
-                    self.inspecting = false;
-                    self.shared.last.store(0, Relaxed);
-                } else if self.install() {
+            INSPECT_ON => {
+                if !self.inspecting && self.install() {
                     self.inspecting = true;
                     self.shared.last.store(0, Relaxed);
                     self.shared.events.store(0, Relaxed);
                     self.shared.modifiers.store(0, Relaxed);
                 }
+            }
+            INSPECT_OFF => {
+                self.inspecting = false;
+                self.shared.last.store(0, Relaxed);
             }
             RIGHT => {
                 let next = !self.engine.right_enabled();
@@ -172,11 +174,9 @@ impl Runtime {
             }
             QUIT => {
                 self.inspecting = false;
-                if self.emergency(true) {
-                    if self.hook.is_null() {
-                        self.shared.quit_ready.store(true, Relaxed);
-                        return false;
-                    }
+                if self.emergency(true) && self.hook.is_null() {
+                    self.shared.quit_ready.store(true, Relaxed);
+                    return false;
                 }
                 self.shared.notice.store(3, Relaxed);
             }
@@ -271,7 +271,7 @@ fn inject(key: Key, edge: Edge, tag: usize) -> bool {
 }
 
 unsafe extern "system" fn callback(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
-    if code < 0 || code != HC_ACTION as i32 || lp == 0 {
+    if code != HC_ACTION as i32 || lp == 0 {
         return CallNextHookEx(null_mut(), code, wp, lp);
     }
     let edge = match wp as u32 {

@@ -18,7 +18,8 @@ jobs:
         run: |
           rustup show
           rustc --version
-          cargo generate-lockfile
+          if (!(Test-Path Cargo.lock)) { cargo generate-lockfile; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } }
+          Get-Content Cargo.lock
       - name: Test core and build app
         run: cargo test --workspace --locked
       - name: Clippy

@@ -6,9 +6,11 @@
 
 1. 解压并运行 win-key-switch.exe，不需要安装服务或驱动。启动默认关闭。
 2. 右键系统托盘 → 远程按键检测，按远程 Command、Option、Ctrl 后分别松开，确认 Windows 实际收到的 VK。
-3. 若 Command 到达为 Win、Option 为 Alt，左键托盘或 Shift+F12 启用；如客户端已转换，不应重复启用。
+3. 若 Command 到达为 Win、Option 为 Alt，左键托盘或 Ctrl+Shift+F9 启用；如客户端已转换，不应重复启用。
 4. 按住 Command 连续按 Tab 10 次，松开后确认切换；再测试 Command+Shift+Tab、Option+E、Ctrl+C/V。
-5. Shift+F11 或右键紧急恢复。正常切换等待当前映射修饰键释放；断开、锁屏、休眠尝试释放已注入目标并恢复默认。
+5. Ctrl+Shift+F8 或右键紧急恢复。正常切换等待当前映射修饰键释放；断开、锁屏、休眠尝试释放已注入目标并恢复默认。
+
+F12 被 Windows 保留供调试器使用，因此预览版改用 Ctrl+Shift+F9/F8，避开受映射的 Win/Alt。
 
 ## 边界
 
