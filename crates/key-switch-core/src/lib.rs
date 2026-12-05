@@ -169,7 +169,7 @@ impl Engine {
             return Decision::Pass;
         }
         let decision = match (self.slots[i], edge) {
-            (Slot::Idle, Edge::Down) if self.mode == Mode::Enabled => {
+            (Slot::Idle, Edge::Down) if matches!(self.mode, Mode::Enabled | Mode::Draining) => {
                 if self.emit(key.target(), Edge::Down, &mut send) {
                     self.slots[i] = Slot::Held;
                     Decision::Suppress
@@ -179,7 +179,7 @@ impl Engine {
                 }
             }
             (Slot::Idle, Edge::Down) => {
-                // Keep the complete native down/up pair when draining or faulted.
+                // Keep the complete native down/up pair when faulted.
                 if self.mode != Mode::Disabled {
                     self.slots[i] = Slot::Native;
                 }
@@ -321,15 +321,15 @@ mod tests {
     }
 
     #[test]
-    fn drain_preserves_existing_pair_and_passes_new_pair() {
+    fn drain_keeps_mapping_until_all_modifiers_release() {
         let mut e = enabled();
         e.handle(Key::LeftWin, Edge::Down, |_, _| true);
         e.request_stop();
         assert_eq!(e.mode(), Mode::Draining);
-        assert_eq!(e.handle(Key::LeftAlt, Edge::Down, |_, _| panic!()), Decision::Pass);
+        assert_eq!(e.handle(Key::LeftAlt, Edge::Down, |_, _| true), Decision::Suppress);
         e.handle(Key::LeftWin, Edge::Up, |_, _| true);
         assert_eq!(e.mode(), Mode::Draining);
-        assert_eq!(e.handle(Key::LeftAlt, Edge::Up, |_, _| panic!()), Decision::Pass);
+        assert_eq!(e.handle(Key::LeftAlt, Edge::Up, |_, _| true), Decision::Suppress);
         assert_eq!(e.mode(), Mode::Disabled);
     }
 
