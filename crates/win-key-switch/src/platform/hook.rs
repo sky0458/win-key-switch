@@ -196,11 +196,11 @@ impl Runtime {
         if self.inspecting && modifier {
             self.shared.modifiers.fetch_add(1, Relaxed);
             // Only the latest modifier event; no ordinary key codes or text.
-            let sample = 1_u64 << 63
+            let sample = (1_u64 << 63)
                 | u64::from(event.vkCode & 0xFF)
                 | (u64::from(event.scanCode & 0xFFFF) << 8)
                 | (u64::from(event.flags & 0xFF) << 24)
-                | ((edge == Edge::Up) as u64) << 32;
+                | (((edge == Edge::Up) as u64) << 32);
             self.shared.last.store(sample, Relaxed);
         }
         let Some(key) = key else {
