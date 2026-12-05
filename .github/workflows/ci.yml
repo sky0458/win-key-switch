@@ -1,0 +1,47 @@
+name: Windows CI
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Toolchain
+        run: |
+          rustup show
+          rustc --version
+          if (!(Test-Path Cargo.lock)) { throw 'Cargo.lock is required' }
+      - name: Test core and build app
+        run: cargo test --workspace --locked
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Release
+        run: cargo build --release --locked --target x86_64-pc-windows-msvc
+      - name: Package portable preview
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist
+          Copy-Item target/x86_64-pc-windows-msvc/release/win-key-switch.exe dist/
+          Copy-Item README.md dist/
+          Copy-Item docs/acceptance.md dist/
+          Copy-Item Cargo.lock dist/
+          $exe = Get-Item dist/win-key-switch.exe
+          if ($exe.Length -eq 0) { throw "Empty executable" }
+          $bytes = [IO.File]::ReadAllBytes($exe.FullName)
+          $pe = [BitConverter]::ToInt32($bytes, 0x3c)
+          if ([BitConverter]::ToUInt16($bytes, $pe + 4) -ne 0x8664) { throw "Not x64 PE" }
+          $hash = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  win-key-switch.exe" | Set-Content dist/SHA256SUMS.txt -Encoding ascii
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: win-key-switch-v0.1.0-preview-x64
+          path: dist/
+          if-no-files-found: error
